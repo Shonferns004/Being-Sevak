@@ -15,6 +15,7 @@ import page from './api/admin/pages/[id].js';
 import media from './api/admin/media/index.js';
 import mediaItem from './api/admin/media/[id].js';
 import publicMedia from './api/media/[id].js';
+import submissions from './api/submissions.js';
 import { send } from './lib/http.js';
 
 /**
@@ -40,6 +41,7 @@ const routes = [
   [/^\/api\/admin\/media\/?$/, media],
   [/^\/api\/admin\/media\/([^/]+)\/?$/, mediaItem, 'id'],
   [/^\/api\/media\/([^/]+)\/?$/, publicMedia, 'id'],
+  [/^\/api\/submissions\/?$/, submissions],
 ];
 
 function readBody(req) {
