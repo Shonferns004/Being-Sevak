@@ -115,6 +115,35 @@ The schema lives in `server/db/schema.js`; migrations are in `server/db/migratio
 
 The admin account is seeded from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` and stored with scrypt hashing. Run `node server/db/seed.mjs --reset` to reset its password.
 
+## Contact & volunteer form submissions (Google Sheets)
+
+Both public forms — **Contact Us** (`/contact`) and **Volunteer Application** (`/careers`) — post to `POST /api/submissions` (`server/api/submissions.js`). The API validates input with Zod, checks a hidden honeypot field and a basic per-IP rate limit, and forwards the submission server-to-server to a Google Apps Script Web App bound to the trust's Google Sheet. Rows are written to two tabs:
+
+- **`Contact Us`** — timestamp (IST), name, email, phone, subject, message
+- **`Volunteers`** — timestamp (IST), name, email, phone, city, age, profession (`Student` / `Working`), occupation or college + education, hours you can volunteer per week, timings range (e.g. `10:00 AM - 1:00 PM`), area of interest, motivation
+
+  When an updated Apps Script version changes columns, the first submission after deploying it automatically updates the tab headers and re-maps existing rows by header name (old `Availability` column removed, `Age` and `Timings` added; existing rows keep their data in the correct columns).
+
+A visitor only sees the success message after Google Sheets confirms the row was written.
+
+### One-time Google Sheet setup
+
+1. Copy `scripts/google-sheets-apps-script.gs` into **Extensions → Apps Script** inside this sheet:
+   `https://docs.google.com/spreadsheets/d/1MJhsYFmksZUhC3YoZkdYEw64urPX_LnqPhEvjaOGdv8/edit`
+2. Set `SHARED_SECRET` at the top of the Apps Script to a random secret (`node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`).
+3. **Deploy → New deployment → Web app**:
+   - Execute as: **Me**
+   - Who has access: **Anyone** (needed so our server can post without a Google login; the shared secret still protects the endpoint)
+   - Authorize the script when prompted (Google may show "Google hasn't verified this app" for your own script — click **Advanced → Go to … → Allow**).
+4. Copy the Web app URL (`https://script.google.com/macros/s/.../exec`) and add to `.env.local` **and** Vercel Environment Variables (Production — redeploy after adding):
+
+   ```bash
+   GOOGLE_SHEETS_SCRIPT_URL=https://script.google.com/macros/s/.../exec
+   GOOGLE_SHEETS_SECRET=<same random secret you pasted in Apps Script>
+   ```
+
+Never prefix these variables with `VITE_` — they must stay server-side. To verify the Apps Script deployment, open the `/exec` URL in a browser: it returns `{"ok":true,"service":"being-sevak-sheets"}` without writing any rows.
+
 ## Realtime
 
 `neon.ts` enables Realtime on the linked branch and lists the allowed browser origins. After changing it:

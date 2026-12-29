@@ -67,6 +67,9 @@ const ContactUs = () => {
     message: '',
   });
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [website, setWebsite] = useState('');
   const [firstNameErr, setFirstNameErr] = useState('');
   const [lastNameErr, setLastNameErr] = useState('');
   const [phoneErr, setPhoneErr] = useState('');
@@ -104,9 +107,83 @@ const ContactUs = () => {
     return () => observer.disconnect();
   }, []);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setFormSubmitted(true);
+    if (isSubmitting) return;
+
+    setSubmitError('');
+    setFirstNameErr('');
+    setLastNameErr('');
+    setPhoneErr('');
+    setEmailErr('');
+    setMessageErr('');
+
+    let valid = true;
+    if (!/^[A-Za-z\s]+$/.test(formData.firstName.trim())) {
+      setFirstNameErr('Please enter a valid first name (letters only).');
+      valid = false;
+    }
+    if (formData.lastName.trim() && !/^[A-Za-z\s]+$/.test(formData.lastName.trim())) {
+      setLastNameErr('Last name can only contain letters.');
+      valid = false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      setEmailErr('Please enter a valid email address.');
+      valid = false;
+    }
+    if (!/^[6-9]\d{9}$/.test(formData.phone)) {
+      setPhoneErr('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.');
+      valid = false;
+    }
+    if (formData.message.trim().length < 5) {
+      setMessageErr('Please write a message of at least 5 characters.');
+      valid = false;
+    }
+    if (!valid) return;
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch('/api/submissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          formType: 'contact',
+          website,
+          data: {
+            firstName: formData.firstName.trim(),
+            lastName: formData.lastName.trim(),
+            email: formData.email.trim(),
+            phone: formData.phone,
+            subject: formData.subject,
+            message: formData.message.trim(),
+          },
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.ok) {
+        if (Array.isArray(result.fields)) {
+          result.fields.forEach((item) => {
+            if (item?.path === 'firstName') setFirstNameErr(item.message);
+            else if (item?.path === 'lastName') setLastNameErr(item.message);
+            else if (item?.path === 'email') setEmailErr(item.message);
+            else if (item?.path === 'phone') setPhoneErr(item.message);
+            else if (item?.path === 'message') setMessageErr(item.message);
+          });
+        }
+        throw new Error(result.error || 'We could not send your message right now.');
+      }
+
+      setFormSubmitted(true);
+    } catch (err) {
+      setSubmitError(
+        err instanceof TypeError
+          ? 'Network error. Please check your internet connection and try again.'
+          : err?.message || 'Something went wrong. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -123,6 +200,8 @@ const ContactUs = () => {
     setPhoneErr('');
     setEmailErr('');
     setMessageErr('');
+    setSubmitError('');
+    setWebsite('');
     setFormSubmitted(false);
   };
 
@@ -154,7 +233,7 @@ const ContactUs = () => {
 
   const handleEmailChange = (e) => {
     const val = e.target.value;
-    if (val && !/^[A-Za-z0-9@.]+$/.test(val)) {
+    if (val && !/^[A-Za-z0-9@._+-]+$/.test(val)) {
       setEmailErr('Invalid email');
       showError(setEmailErr);
       return;
@@ -188,11 +267,11 @@ const ContactUs = () => {
 
   const handleMessageChange = (e) => {
     const val = e.target.value;
-    if (val.length <= 100) {
+    if (val.length <= 500) {
       setFormData({ ...formData, message: val });
       setMessageErr('');
     } else {
-      setMessageErr('Only 100 characters accept');
+      setMessageErr('Message must be 500 characters or fewer.');
       showError(setMessageErr);
     }
   };
@@ -361,7 +440,7 @@ const ContactUs = () => {
         }
 
         /* ---------------- Form ---------------- */
-        .ct-form { display: grid; gap: 16px; margin-top: 26px; }
+        .ct-form { position: relative; display: grid; gap: 16px; margin-top: 26px; }
 
         .ct-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
@@ -433,6 +512,42 @@ const ContactUs = () => {
           box-shadow: 0 24px 40px -18px rgba(0, 163, 218, 0.9);
         }
         .ct-submit:active { transform: translateY(0); }
+        .ct-submit:disabled,
+        .ct-submit:disabled:hover {
+          opacity: 0.78;
+          cursor: not-allowed;
+          transform: none;
+          filter: none;
+          box-shadow: none;
+        }
+
+        .ct-hp {
+          position: absolute !important;
+          left: -10000px !important;
+          top: auto !important;
+          width: 1px !important;
+          height: 1px !important;
+          overflow: hidden !important;
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+
+        .ct-alert {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+          padding: 14px 16px;
+          border-radius: 14px;
+          background: #fff3f5;
+          border: 1px solid #ffd0d8;
+          color: #b4233b;
+          font-size: 13px;
+          line-height: 1.55;
+        }
+        .ct-alert > i { margin-top: 3px; color: #e21f3f; font-size: 15px; }
+        .ct-alert p { margin: 0; }
+        .ct-alert-sub { margin-top: 4px !important; font-size: 12px; color: #8f3949; }
+        .ct-alert a { color: inherit; font-weight: 600; text-decoration: underline; }
 
         .ct-success {
           margin-top: 26px;
@@ -856,6 +971,18 @@ const ContactUs = () => {
 
               {!formSubmitted ? (
                 <form className="ct-form" onSubmit={handleSubmit}>
+                  <div className="ct-hp" aria-hidden="true">
+                    <label htmlFor="cf_website">Website</label>
+                    <input
+                      type="text"
+                      id="cf_website"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={website}
+                      onChange={(e) => setWebsite(e.target.value)}
+                    />
+                  </div>
                   <div className="ct-row">
                     <div className="ct-field">
                       <label htmlFor="cf_name">
@@ -955,17 +1082,38 @@ const ContactUs = () => {
                       placeholder="Tell us how we can help..."
                       value={formData.message}
                       onChange={handleMessageChange}
-                      maxLength={100}
+                      maxLength={500}
                       required
                     />
                     <div className="ct-hint-row">
                       <span className="ct-err">{messageErr}</span>
-                      <span className="ct-count">{formData.message.length}/100</span>
+                      <span className="ct-count">{formData.message.length}/500</span>
                     </div>
                   </div>
 
-                  <button type="submit" className="ct-submit">
-                    <i className="fas fa-paper-plane" aria-hidden="true" /> Send message
+                  {submitError && (
+                    <div className="ct-alert" role="alert">
+                      <i className="fas fa-circle-exclamation" aria-hidden="true" />
+                      <div>
+                        <p>{submitError}</p>
+                        <p className="ct-alert-sub">
+                          Please try again, or email us directly at{' '}
+                          <a href="mailto:being.sevak@gmail.com">being.sevak@gmail.com</a>.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <button type="submit" className="ct-submit" disabled={isSubmitting}>
+                    {isSubmitting ? (
+                      <>
+                        <i className="fas fa-circle-notch fa-spin" aria-hidden="true" /> Sending…
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-paper-plane" aria-hidden="true" /> Send message
+                      </>
+                    )}
                   </button>
                 </form>
               ) : (
